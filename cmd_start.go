@@ -34,6 +34,7 @@ func startCmd() *cobra.Command {
 		codex        bool
 		saveSettings bool
 		proxyEnv     bool
+		budgetUSD    float64
 	)
 
 	cmd := &cobra.Command{
@@ -47,6 +48,14 @@ func startCmd() *cobra.Command {
 			}
 			if saveSettings && !claudeCode {
 				return fmt.Errorf("--save-settings requires --claude-code")
+			}
+			var budget *state.TokenBudget
+			if cmd.Flags().Changed("budget-usd") {
+				var err error
+				budget, err = state.NewTokenBudget(budgetUSD)
+				if err != nil {
+					return fmt.Errorf("--budget-usd: %w", err)
+				}
 			}
 
 			setupLogging(verbose)
@@ -142,10 +151,13 @@ func startCmd() *cobra.Command {
 			fmt.Println()
 			fmt.Printf("  Copilot API proxy is running on http://%s:%d\n", listenHost, port)
 			fmt.Printf("  Dashboard: http://%s:%d/dashboard?endpoint=http://%s:%d/usage\n", listenHost, port, listenHost, port)
+			if budget != nil {
+				fmt.Printf("  Estimated per-process token budget: $%g\n", budgetUSD)
+			}
 			fmt.Println()
 
 			endpoints := handler.New(handler.Dependencies{
-				State: state.Global, Metrics: state.Metrics, Copilot: copilotClient, HTTP: api.HTTPClient(),
+				State: state.Global, Metrics: state.Metrics, Budget: budget, Copilot: copilotClient, HTTP: api.HTTPClient(),
 			})
 			srv := server.NewWithHandler(server.Options{
 				Host: host,
@@ -182,6 +194,7 @@ func startCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&codex, "codex", false, "interactive model selection + command generation for Codex CLI")
 	cmd.Flags().BoolVar(&saveSettings, "save-settings", false, "save Claude Code environment in settings.json under $CLAUDE_CONFIG_DIR or ~/.claude (requires --claude-code)")
 	cmd.Flags().BoolVar(&proxyEnv, "proxy-env", false, "enable HTTP proxy from environment variables")
+	cmd.Flags().Float64Var(&budgetUSD, "budget-usd", 0, "estimated per-process token-spend ceiling in USD")
 
 	return cmd
 }
