@@ -40,6 +40,7 @@ type BudgetSnapshot struct {
 	RemainingUSD          float64 `json:"remaining_usd"`
 	InFlight              int     `json:"in_flight"`
 	Blocked               bool    `json:"blocked"`
+	AccountingPaused      bool    `json:"accounting_paused,omitempty"`
 	Reason                string  `json:"reason,omitempty"`
 	ConservativeEstimates int64   `json:"conservative_estimates"`
 }
@@ -213,6 +214,7 @@ func (b *TokenBudget) Snapshot() BudgetSnapshot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	remaining := max(int64(0), b.limit-b.spent)
+	accountingPaused := b.blocked != ""
 	reason := b.blocked
 	if reason == "" && b.spent >= b.limit {
 		reason = ErrBudgetExceeded.Error()
@@ -221,7 +223,8 @@ func (b *TokenBudget) Snapshot() BudgetSnapshot {
 		LimitUSD: float64(b.limit) / nanoUSD, EstimatedSpentUSD: float64(b.spent) / nanoUSD,
 		ReportedUsageUSD: float64(b.spent-b.reserved) / nanoUSD, ReservedUSD: float64(b.reserved) / nanoUSD,
 		RemainingUSD: float64(remaining) / nanoUSD, InFlight: b.inFlight,
-		Blocked: reason != "", Reason: reason, ConservativeEstimates: b.conservativeEstimates,
+		Blocked: reason != "", AccountingPaused: accountingPaused, Reason: reason,
+		ConservativeEstimates: b.conservativeEstimates,
 	}
 }
 

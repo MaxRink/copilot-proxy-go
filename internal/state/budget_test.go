@@ -45,7 +45,7 @@ func TestBudgetAccountsCacheRatesAndInflightRequests(t *testing.T) {
 	}
 	budget.Complete(second, record)
 	snapshot := budget.Snapshot()
-	if math.Abs(snapshot.EstimatedSpentUSD-0.109) > 0.000000002 || snapshot.InFlight != 0 || !snapshot.Blocked {
+	if math.Abs(snapshot.EstimatedSpentUSD-0.109) > 0.000000002 || snapshot.InFlight != 0 || !snapshot.Blocked || snapshot.AccountingPaused {
 		t.Fatalf("budget snapshot = %+v", snapshot)
 	}
 	if _, err := budget.Admit(model, "messages"); !errors.Is(err, ErrBudgetExceeded) {
@@ -92,7 +92,7 @@ func TestBudgetPausesWhenUsageOrPricesAreMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	budget.Complete(admission, RequestRecord{Backend: "messages", UpstreamAttempted: true})
-	if got := budget.Snapshot(); !got.Blocked || got.Reason == "" {
+	if got := budget.Snapshot(); !got.Blocked || !got.AccountingPaused || got.Reason == "" {
 		t.Fatalf("missing usage did not pause budget: %+v", got)
 	}
 	if _, err := budget.Admit(model, "messages"); !errors.Is(err, ErrBudgetUnavailable) {

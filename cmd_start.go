@@ -188,17 +188,7 @@ func startCmd() *cobra.Command {
 				return err
 			}
 			err = serveUntilShutdown(srv, listener, sigCh, cancelApp)
-			if budget != nil {
-				snapshot := budget.Snapshot()
-				attrs := []any{"estimated_spent_usd", snapshot.EstimatedSpentUSD,
-					"reserved_usd", snapshot.ReservedUSD, "in_flight", snapshot.InFlight}
-				if snapshot.InFlight > 0 {
-					slog.Warn("final token budget is INCOMPLETE: in-flight requests did not record their cost; "+
-						"do not restore these values with --budget-spent-usd without adding a reserve for them", attrs...)
-				} else {
-					slog.Info("final token budget", attrs...)
-				}
-			}
+			logFinalTokenBudget(slog.Default(), budget)
 			return err
 		},
 	}
@@ -265,4 +255,37 @@ func serveUntilShutdown(srv *http.Server, listener net.Listener, signals <-chan 
 		return fmt.Errorf("shutting down server: %w", err)
 	}
 	return nil
+}
+
+func logFinalTokenBudget(log *slog.Logger, budget *state.TokenBudget) {
+	if budget == nil {
+		return
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	snapshot := budget.Snapshot()
+	attrs := []any{
+		"estimated_spent_usd", snapshot.EstimatedSpentUSD,
+		"reserved_usd", snapshot.ReservedUSD,
+		"in_flight", snapshot.InFlight,
+	}
+	if snapshot.InFlight > 0 || snapshot.AccountingPaused {
+		if snapshot.AccountingPaused {
+			attrs = append(attrs, "accounting_paused", true, "reason", snapshot.Reason)
+		}
+		var detail string
+		switch {
+		case snapshot.InFlight > 0 && snapshot.AccountingPaused:
+			detail = "in-flight requests and paused budget accounting left request cost unaccounted"
+		case snapshot.InFlight > 0:
+			detail = "in-flight requests did not record their cost"
+		default:
+			detail = "budget accounting paused with unaccounted request cost"
+		}
+		log.Warn("final token budget is INCOMPLETE: "+detail+"; "+
+			"do not restore these values with --budget-spent-usd without adding a reserve for them", attrs...)
+		return
+	}
+	log.Info("final token budget", attrs...)
 }
